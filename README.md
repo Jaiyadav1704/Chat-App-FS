@@ -2,15 +2,25 @@
 
 A full-stack real-time messaging application built with React, Node.js, Express, PostgreSQL, and Socket.IO. Users can register, log in, find other users, and exchange messages with real-time conversation updates.
 
+## Live Demo
+
+- **App:** https://chat-app-fs.vercel.app/
+- **API:** https://chat-app-fs-backend-three.vercel.app
+
+To try it out, register two accounts (for example in two different browsers) and send messages between them.
+
+> The backend runs on a free tier, so the first request after a period of inactivity can take a few seconds while the server and database wake up.
+
 ## Features
 
 - User registration and login
 - JWT-based authentication
-- Password hashing with bcrypt
-- Real-time messaging updates using Socket.IO
+- Password hashing with bcryptjs
+- Real-time messaging updates using Socket.IO, with a polling fallback so messages still arrive if a socket event is missed
+- User list that refreshes automatically, so new users appear without logging out
 - Persistent users, conversations, and messages in PostgreSQL
 - REST API for authentication and chat functionality
-- React-based frontend with client-side routing
+- React-based frontend with client-side routing, loading states, and automatic scroll to the latest message
 
 ## Tech Stack
 
@@ -32,6 +42,11 @@ A full-stack real-time messaging application built with React, Node.js, Express,
 - PostgreSQL
 - `pg` (node-postgres)
 
+## Deployment
+
+- Frontend and backend are deployed on Vercel
+- PostgreSQL is hosted on Neon
+- The Socket.IO client connects over WebSocket only, because Vercel does not support HTTP long-polling for Socket.IO
 
 ## Prerequisites
 
@@ -83,7 +98,7 @@ From the `Backend` directory, run:
 npm run dev
 ```
 
-The backend and Socket.IO server run at `http://localhost:3000`.
+The backend and Socket.IO server run at `http://localhost:5001`.
 
 Keep this terminal running.
 
@@ -94,15 +109,26 @@ Open a second terminal from the project root:
 ```bash
 cd Frontend
 npm install
+```
+
+Create a `Frontend/.env` file with the backend URL:
+
+```env
+VITE_API_URL=http://localhost:5001
+VITE_SOCKET_URL=http://localhost:5001
+```
+
+Then start the app:
+
+```bash
 npm run dev
 ```
 
 Open the local URL printed by Vite in your terminal.
 
-
 ## Environment Variables
 
-The backend uses the following variables in `Backend/.env`:
+**Backend** (`Backend/.env`):
 
 | Variable | Description |
 |---|---|
@@ -113,14 +139,26 @@ The backend uses the following variables in `Backend/.env`:
 | `DB_PASSWORD` | PostgreSQL password |
 | `DB_PORT` | PostgreSQL port, usually `5432` |
 
-**Security:** Never commit your actual `.env` file or expose database passwords and JWT secrets in a public repository.
+**Frontend** (`Frontend/.env`):
+
+| Variable | Description |
+|---|---|
+| `VITE_API_URL` | Base URL of the backend API (without `/api`) |
+| `VITE_SOCKET_URL` | URL of the Socket.IO server |
+
+**Security:** Never commit your actual `.env` files or expose database passwords and JWT secrets in a public repository.
+
+## Known Limitations
+
+- On serverless hosting, a message sent between two users on different server instances may not arrive instantly through Socket.IO. The app refreshes the open conversation every few seconds as a fallback.
 
 ## Future Improvements
 
-- Improve deployment configuration and production security
+- Add the Socket.IO Redis adapter so real-time delivery works reliably across server instances
+- Restrict CORS to the deployed frontend origin
 - Add message delivery and read status indicators
-- Enhance the chat interface and responsive design
-
+- Add an account deletion option
+- Enhance the responsive design
 
 ## Project Structure
 
@@ -134,7 +172,6 @@ Chat-App/
 │   │   ├── Route/
 │   │   ├── config/
 │   │   ├── utils/
-│   │   ├── app.js
 │   │   └── server.js
 │   ├── .env.example
 │   └── package.json
