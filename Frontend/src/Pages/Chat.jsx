@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import API from "../Services/api";
 import socket from "../socket";
 
 import "./Chat.css"
+
+function getInitials(name) {
+    if (!name) return "?";
+    const parts = name.trim().split(/\s+/);
+    return parts.slice(0, 2).map((p) => p[0]?.toUpperCase() ?? "").join("") || "?";
+}
 
 function Chat() {
     const [users, setUsers] = useState([])
@@ -11,6 +17,11 @@ function Chat() {
     const [messages, setMessages] = useState([])
     const [newMessage, setNewMessage] = useState("")
 
+    const [usersLoading, setUsersLoading] = useState(true)
+    const [messagesLoading, setMessagesLoading] = useState(false)
+
+    const messagesEndRef = useRef(null)
+
     const currentUser = JSON.parse(
         localStorage.getItem("user")
     );
@@ -18,6 +29,8 @@ function Chat() {
     const handleUserClick = async(user) => {
         try{
             setSelectedUser(user)
+            setMessages([])
+            setMessagesLoading(true)
 
             const response = await API.post(
                 "/chat/conversations",
@@ -27,10 +40,10 @@ function Chat() {
             )
 
             setConversation(response.data)
-            console.log(response.data);
             fetchMessages(response.data.id)
         }catch(err){
             console.log(err)
+            setMessagesLoading(false)
         }
     }
 
@@ -67,6 +80,8 @@ function Chat() {
             setMessages(response.data)
         }catch(err){
             console.log(err)
+        }finally{
+            setMessagesLoading(false)
         }
     }
 
@@ -77,6 +92,8 @@ function Chat() {
             setUsers(response.data)
         } catch(err){
             console.log(err)
+        } finally {
+            setUsersLoading(false)
         }
     };
 
@@ -114,24 +131,29 @@ function Chat() {
     },[])
 
     useEffect(() => {
-            const handleReceiveMessage = (data) => {
-                if(conversation && conversation.id === data.conversationId){
-                    fetchMessages(data.conversationId)
-                }
+        const handleReceiveMessage = (data) => {
+            if(conversation && conversation.id === data.conversationId){
+                fetchMessages(data.conversationId)
             }
-            socket.on("receiveMessage", handleReceiveMessage)
-            return () => {
-                socket.off("receiveMessage", handleReceiveMessage)
-            }
-        },[conversation])
+        }
+        socket.on("receiveMessage", handleReceiveMessage)
+        return () => {
+            socket.off("receiveMessage", handleReceiveMessage)
+        }
+    },[conversation])
 
-        // Fallback: refresh the open conversation every 5s in case a socket event is missed
-        useEffect(() => {
-            if(!conversation) return;
+    // Fallback: refresh the open conversation every 5s in case a socket event is missed
+    useEffect(() => {
+        if(!conversation) return;
 
-            const interval = setInterval(() => fetchMessages(conversation.id), 5000);
-            return () => clearInterval(interval);
-        },[conversation])
+        const interval = setInterval(() => fetchMessages(conversation.id), 5000);
+        return () => clearInterval(interval);
+    },[conversation])
+
+    // Scroll to the newest message when a message is added or a chat is opened
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })
+    },[messages.length, selectedUser?.id])
 
 
     return(
@@ -139,19 +161,35 @@ function Chat() {
 
             <div className="sidebar">
                 <div className="sidebar-header">
-                    <h2>Chats</h2>
+                    <div className="sidebar-user">
+                        <div className="avatar">{getInitials(currentUser?.name)}</div>
+                        <h2>{currentUser?.name}</h2>
+                    </div>
 
-                    <button onClick={handleLogout}>Logout</button>
+                    <button className="logout-btn" onClick={handleLogout}>Logout</button>
                 </div>
-                {
-                    users.map((user) => (
-                        <div key={user.id}
-                            className="user-item"
-                            onClick={() => handleUserClick(user)}>
-                                {user.name}
-                        </div>
-                    ))
-                }
+
+                <div className="user-list">
+                    {
+                        usersLoading ? (
+                            <div className="loader-wrap">
+                                <div className="loader-spinner"></div>
+                                <p>Loading chats...</p>
+                            </div>
+                        ) : users.length === 0 ? (
+                            <p className="empty-text">No other users yet.</p>
+                        ) : (
+                            users.map((user) => (
+                                <div key={user.id}
+                                    className={`user-item ${selectedUser?.id === user.id ? "active" : ""}`}
+                                    onClick={() => handleUserClick(user)}>
+                                        <div className="avatar">{getInitials(user.name)}</div>
+                                        <span>{user.name}</span>
+                                </div>
+                            ))
+                        )
+                    }
+                </div>
             </div>
 
             <div className="chat-area">
@@ -159,28 +197,39 @@ function Chat() {
                     selectedUser ? (
                         <>
                         <div className="chat-header">
+                            <div className="avatar">{getInitials(selectedUser.name)}</div>
                             <h3>{selectedUser.name}</h3> 
                         </div>
                         
                         <div className="messages">
                             {
-                                messages.map((msg) => (
-                                    <div
-                                    key={msg.id}
-                                    className={
-                                        Number(msg.sender_id) === Number(currentUser.id)
-                                        ? "my-message" : "other-message"
-                                    }>
-                                        {msg.message}
+                                messagesLoading && messages.length === 0 ? (
+                                    <div className="loader-wrap">
+                                        <div className="loader-spinner"></div>
+                                        <p>Loading messages...</p>
                                     </div>
-                                ))
+                                ) : messages.length === 0 ? (
+                                    <p className="empty-text">No messages yet. Say hello!</p>
+                                ) : (
+                                    messages.map((msg) => (
+                                        <div
+                                        key={msg.id}
+                                        className={
+                                            Number(msg.sender_id) === Number(currentUser.id)
+                                            ? "my-message" : "other-message"
+                                        }>
+                                            {msg.message}
+                                        </div>
+                                    ))
+                                )
                             }
+                            <div ref={messagesEndRef}></div>
                         </div>
 
                         <div className="message-input">
                             <input 
                             type="text"
-                            placeholder="Type message..."
+                            placeholder="Type a message..."
                             value={newMessage}
                             onChange={(e) => setNewMessage(e.target.value)}
                             onKeyDown={(e) => {
@@ -194,7 +243,7 @@ function Chat() {
                         </>
                     ) : (
                         <div className="no-chat">
-                            Select a user start chating
+                            Select a conversation to start chatting
                         </div>
                     )
                 }
